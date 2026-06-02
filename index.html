@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タイリングモザイクジェネレータ — アプリ工場 #260</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  input[type=range] { accent-color: #c026d3; }
+  canvas { display:block; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<header class="bg-gradient-to-r from-indigo-700 via-purple-700 to-pink-600 text-white shadow-lg">
+  <div class="max-w-6xl mx-auto px-6 py-8">
+    <div class="flex items-center gap-3 mb-3">
+      <span class="text-3xl" aria-hidden="true">🟦</span>
+      <span class="bg-white/20 backdrop-blur px-3 py-1 rounded-full text-xs font-bold tracking-wider">アプリ工場 #260</span>
+    </div>
+    <h1 class="text-3xl md:text-4xl font-bold mb-2">タイリングモザイクジェネレータ</h1>
+    <p class="text-white/90 text-sm md:text-base">正方/正三角/正六角タイリングを正確に描画。配色モードでモザイクパターン生成。</p>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-8 space-y-6">
+
+  <section class="bg-white rounded-2xl shadow-lg p-6">
+    <div class="flex flex-col lg:flex-row gap-6">
+      <div class="flex-shrink-0 flex flex-col items-center">
+        <canvas id="cv" width="600" height="600" class="bg-slate-900 rounded-xl shadow-inner max-w-full" aria-label="タイリングモザイク描画キャンバス"></canvas>
+        <div class="mt-4 flex gap-2 flex-wrap justify-center">
+          <button id="renderBtn" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg font-semibold" aria-label="再描画">🔄 再描画</button>
+          <button id="shuffleBtn" class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white px-4 py-2 rounded-lg font-semibold" aria-label="配色シャッフル">🎲 シャッフル</button>
+          <button id="dlBtn" class="bg-pink-500 hover:bg-pink-600 text-white px-4 py-2 rounded-lg font-semibold" aria-label="PNG保存">⬇ PNG保存</button>
+        </div>
+      </div>
+
+      <div class="flex-1 space-y-3">
+        <h2 class="text-lg font-bold text-slate-700">🎛 パラメータ</h2>
+
+        <div>
+          <label for="tileSel" class="block text-sm font-semibold text-slate-600 mb-1">タイル種類</label>
+          <select id="tileSel" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" aria-label="タイル種類">
+            <option value="square" selected>正方形</option>
+            <option value="triangle">正三角形</option>
+            <option value="hexagon">正六角形</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="szSl" class="block text-sm font-semibold text-slate-600 mb-1">グリッドサイズ = <span id="szVal" class="text-purple-700">14</span></label>
+          <input id="szSl" type="range" min="4" max="40" step="1" value="14" class="w-full" aria-label="グリッドサイズ">
+        </div>
+
+        <div>
+          <label for="modeSel" class="block text-sm font-semibold text-slate-600 mb-1">配色モード</label>
+          <select id="modeSel" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" aria-label="配色モード">
+            <option value="random" selected>ランダム</option>
+            <option value="stripe">縦縞</option>
+            <option value="check">市松</option>
+            <option value="grad">グラデ</option>
+            <option value="ring">同心リング</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="paletteSel" class="block text-sm font-semibold text-slate-600 mb-1">パレット</label>
+          <select id="paletteSel" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" aria-label="パレット">
+            <option value="vivid" selected>vivid（ビビッド）</option>
+            <option value="pastel">pastel（パステル）</option>
+            <option value="earth">earth（アース）</option>
+            <option value="berry">berry（ベリー）</option>
+            <option value="ice">ice（アイス）</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="rotSl" class="block text-sm font-semibold text-slate-600 mb-1">回転オフセット = <span id="rotVal" class="text-purple-700">0</span>°</label>
+          <input id="rotSl" type="range" min="-45" max="45" step="1" value="0" class="w-full" aria-label="回転オフセット">
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input id="gridCb" type="checkbox" class="w-4 h-4" checked aria-label="輪郭線">
+          <label for="gridCb" class="text-sm text-slate-600">輪郭線を描く</label>
+        </div>
+
+        <div class="bg-purple-50 rounded-lg p-3 text-xs text-purple-900">
+          <p class="font-bold mb-1">📊 状態</p>
+          <p>タイル数: <span id="tCount" class="font-mono">0</span></p>
+          <p>パレットサイズ: <span id="pSize" class="font-mono">6</span> 色</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-2xl shadow-lg p-6">
+    <h2 class="text-lg font-bold text-slate-700 mb-2">🧩 タイリングについて</h2>
+    <p class="text-sm text-slate-600 leading-relaxed">
+      平面を隙間なく敷き詰める「正則タイリング」は数学的に3種類のみ存在: 正方/正三角/正六角。
+      正三角は行ごとに上下向きを交互、正六角は行ごとに半幅オフセットで隙間なく敷き詰められます。
+      配色モードを切り替えることで、同じタイリングでも全く別の印象のモザイクパターンが生成可能。
+    </p>
+  </section>
+
+</main>
+
+<footer class="text-center text-slate-400 text-xs py-6">アプリ工場 #260 — Tiling Mosaic Generator / MIT License</footer>
+
+<script>
+'use strict';
+const LS_KEY = 'app-factory-tiling-mosaic-gen-v1';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+const el = id => document.getElementById(id);
+const tileSel = el('tileSel');
+const szSl = el('szSl');
+const szVal = el('szVal');
+const modeSel = el('modeSel');
+const paletteSel = el('paletteSel');
+const rotSl = el('rotSl');
+const rotVal = el('rotVal');
+const gridCb = el('gridCb');
+const tCountEl = el('tCount');
+const pSizeEl = el('pSize');
+
+let params = { tile:'square', sz:14, mode:'random', palette:'vivid', rot:0, grid:true };
+let shuffleSeed = 1;
+
+const palettes = {
+  vivid:  ['#ef4444','#f97316','#fbbf24','#22c55e','#0ea5e9','#a855f7'],
+  pastel: ['#fecaca','#fed7aa','#fef3c7','#bbf7d0','#bae6fd','#e9d5ff'],
+  earth:  ['#78350f','#a16207','#854d0e','#365314','#1e3a8a','#7c2d12'],
+  berry:  ['#9d174d','#831843','#86198f','#581c87','#7e22ce','#be185d'],
+  ice:    ['#e0f2fe','#bae6fd','#7dd3fc','#38bdf8','#0ea5e9','#0369a1'],
+};
+
+function loadSettings(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(!raw) return;
+    const o = JSON.parse(raw);
+    for(const k of Object.keys(params)){
+      if(o[k] !== undefined) params[k] = o[k];
+    }
+    tileSel.value = params.tile;
+    szSl.value = params.sz;
+    modeSel.value = params.mode;
+    paletteSel.value = params.palette;
+    rotSl.value = params.rot;
+    gridCb.checked = !!params.grid;
+  }catch(e){}
+}
+function saveSettings(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(params)); }catch(e){}
+}
+function updateLabels(){
+  szVal.textContent = params.sz;
+  rotVal.textContent = params.rot;
+  pSizeEl.textContent = palettes[params.palette].length;
+}
+
+// Seeded random for shuffle reproducibility
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0)/4294967296; }; }
+
+function pickColor(i, j, info){
+  const arr = palettes[params.palette];
+  const rng = mulberry32(shuffleSeed + i*1000 + j);
+  switch(params.mode){
+    case 'random': return arr[Math.floor(rng()*arr.length)];
+    case 'stripe': return arr[i % arr.length];
+    case 'check':  return arr[(i+j) % 2 === 0 ? 0 : (arr.length-1)];
+    case 'grad':   return arr[Math.min(arr.length-1, Math.floor((i+j) / 3) % arr.length)];
+    case 'ring': {
+      // distance from center in grid coords
+      const ci = info.cols/2, cj = info.rows/2;
+      const d = Math.round(Math.hypot(i-ci, j-cj));
+      return arr[d % arr.length];
+    }
+    default: return arr[0];
+  }
+}
+
+function clearCanvas(){
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0,0,W,H);
+}
+
+function withRotation(fn){
+  ctx.save();
+  ctx.translate(W/2, H/2);
+  ctx.rotate(params.rot * Math.PI / 180);
+  ctx.translate(-W/2, -H/2);
+  fn();
+  ctx.restore();
+}
+
+function drawSquare(){
+  const s = Math.max(8, Math.floor(W / params.sz));
+  const cols = Math.ceil(W/s) + 2;
+  const rows = Math.ceil(H/s) + 2;
+  let count = 0;
+  for(let j=-1;j<rows-1;j++){
+    for(let i=-1;i<cols-1;i++){
+      ctx.fillStyle = pickColor(i, j, {cols, rows});
+      const x = i*s, y = j*s;
+      ctx.fillRect(x, y, s, s);
+      if(params.grid){
+        ctx.strokeStyle = 'rgba(15,23,42,0.4)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, s, s);
+      }
+      count++;
+    }
+  }
+  tCountEl.textContent = count;
+}
+
+function drawTriangle(){
+  // base length s, height h = s*sqrt(3)/2
+  const s = Math.max(10, Math.floor(W / params.sz));
+  const h = s * Math.sqrt(3)/2;
+  const cols = Math.ceil(W/(s/2)) + 2;
+  const rows = Math.ceil(H/h) + 2;
+  let count = 0;
+  for(let j=-1;j<rows-1;j++){
+    const y0 = j*h;
+    const y1 = y0 + h;
+    for(let i=-1;i<cols-1;i++){
+      // odd up-triangle, even down-triangle (alternating per i)
+      const x0 = i*(s/2);
+      const x1 = x0 + s/2;
+      const x2 = x0 + s;
+      ctx.beginPath();
+      // Determine triangle orientation based on (i+j) parity
+      const up = ((i + (j%2===0?0:1)) % 2 === 0);
+      if(up){
+        ctx.moveTo(x0, y1);
+        ctx.lineTo(x1, y0);
+        ctx.lineTo(x2, y1);
+      } else {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y0);
+      }
+      ctx.closePath();
+      ctx.fillStyle = pickColor(i, j, {cols, rows});
+      ctx.fill();
+      if(params.grid){
+        ctx.strokeStyle = 'rgba(15,23,42,0.4)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      count++;
+    }
+  }
+  tCountEl.textContent = count;
+}
+
+function drawHexagon(){
+  // pointy-top hexagons with offset rows
+  const s = Math.max(10, Math.floor(W / params.sz)); // circumradius
+  const hexW = Math.sqrt(3) * s;
+  const hexH = 2 * s;
+  const cols = Math.ceil(W / hexW) + 2;
+  const rows = Math.ceil(H / (hexH*3/4)) + 2;
+  let count = 0;
+  for(let j=-1;j<rows-1;j++){
+    for(let i=-1;i<cols-1;i++){
+      const xOffset = (j%2===0) ? 0 : hexW/2;
+      const cx = i * hexW + xOffset;
+      const cy = j * (hexH * 3/4);
+      ctx.beginPath();
+      for(let k=0;k<6;k++){
+        const a = Math.PI/180 * (60*k - 90);
+        const px = cx + s*Math.cos(a);
+        const py = cy + s*Math.sin(a);
+        if(k===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = pickColor(i, j, {cols, rows});
+      ctx.fill();
+      if(params.grid){
+        ctx.strokeStyle = 'rgba(15,23,42,0.4)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      count++;
+    }
+  }
+  tCountEl.textContent = count;
+}
+
+function render(){
+  clearCanvas();
+  withRotation(()=>{
+    if(params.tile === 'square') drawSquare();
+    else if(params.tile === 'triangle') drawTriangle();
+    else drawHexagon();
+  });
+}
+
+tileSel.addEventListener('change', ()=>{ params.tile = tileSel.value; saveSettings(); render(); });
+szSl.addEventListener('input', ()=>{ params.sz = parseInt(szSl.value,10); updateLabels(); saveSettings(); render(); });
+modeSel.addEventListener('change', ()=>{ params.mode = modeSel.value; saveSettings(); render(); });
+paletteSel.addEventListener('change', ()=>{ params.palette = paletteSel.value; updateLabels(); saveSettings(); render(); });
+rotSl.addEventListener('input', ()=>{ params.rot = parseInt(rotSl.value,10); updateLabels(); saveSettings(); render(); });
+gridCb.addEventListener('change', ()=>{ params.grid = gridCb.checked; saveSettings(); render(); });
+
+el('renderBtn').addEventListener('click', render);
+el('shuffleBtn').addEventListener('click', ()=>{
+  shuffleSeed = Math.floor(Math.random()*1000000);
+  render();
+});
+el('dlBtn').addEventListener('click', ()=>{
+  const a = document.createElement('a');
+  a.download = `tiling-${params.tile}-${Date.now()}.png`;
+  a.href = cv.toDataURL('image/png');
+  a.click();
+});
+
+loadSettings();
+updateLabels();
+render();
+</script>
+</body>
+</html>
